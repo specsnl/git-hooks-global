@@ -12,7 +12,7 @@ includes:
 vars:
   # Latest version: https://hub.docker.com/r/koalaman/shellcheck/tags
   SHELLCHECK_VERSION: v0.11.0
-  SHELL_FILES: hooks/_lib.sh hooks/_passthrough hooks/commit-msg tests/run.sh
+  SHELL_FILES: checks/no-ai-credit.sh checks/gitleaks.sh tests/run.sh
 
 tasks:
 

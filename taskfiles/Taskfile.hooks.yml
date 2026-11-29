@@ -2,30 +2,31 @@
 version: "3"
 
 vars:
-  HOOKS_DIR:
-    sh: cd "{{.ROOT_DIR}}/hooks" && pwd -P
-  CURRENT_HOOKS_PATH:
-    sh: git config --global --get core.hooksPath || true
+  CHECKS_DIR:
+    sh: cd "{{.ROOT_DIR}}/checks" && pwd -P
 
 tasks:
 
   install:
-    desc: Point the global core.hooksPath at this checkout's hooks/
+    desc: Set up the checks as global config-based hooks (git 2.54+)
     preconditions:
-      - sh: '[ -z "{{.CURRENT_HOOKS_PATH}}" ] || [ "{{.CURRENT_HOOKS_PATH}}" = "{{.HOOKS_DIR}}" ]'
-        msg: |-
-          core.hooksPath is already set globally to {{.CURRENT_HOOKS_PATH}}; not overwriting it.
-          Unset it first: git config --global --unset core.hooksPath
+      - sh: git --version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && v[2] >= 54)) }'
+        msg: "Config-based hooks need git 2.54 or later; check git --version."
     cmds:
-      - chmod +x "{{.HOOKS_DIR}}/_passthrough" "{{.HOOKS_DIR}}/commit-msg"
-      - git config --global core.hooksPath "{{.HOOKS_DIR}}"
-      - echo "core.hooksPath = {{.HOOKS_DIR}}"
+      - chmod +x "{{.CHECKS_DIR}}/no-ai-credit.sh" "{{.CHECKS_DIR}}/gitleaks.sh"
+      - git config --global --replace-all hook.no-ai-credit.event commit-msg
+      - git config --global hook.no-ai-credit.command "'{{.CHECKS_DIR}}/no-ai-credit.sh'"
+      - git config --global --replace-all hook.gitleaks.event pre-commit
+      - git config --global hook.gitleaks.command "'{{.CHECKS_DIR}}/gitleaks.sh'"
+      - echo "Global hooks set up from {{.CHECKS_DIR}}:"
+      - git config --global --get-regexp '^hook\.(no-ai-credit|gitleaks)\.'
+      - cmd: command -v gitleaks >/dev/null || echo "warning - gitleaks is not installed; the scan is skipped until it is (brew install gitleaks)"
 
   uninstall:
-    desc: Unset the global core.hooksPath, if it points at this checkout
-    preconditions:
-      - sh: '[ "{{.CURRENT_HOOKS_PATH}}" = "{{.HOOKS_DIR}}" ]'
-        msg: "core.hooksPath does not point here (it is '{{.CURRENT_HOOKS_PATH}}'); leaving it alone."
+    desc: Remove the global hook config for both checks
     cmds:
-      - git config --global --unset core.hooksPath
-      - echo "core.hooksPath unset"
+      - cmd: git config --global --remove-section hook.no-ai-credit 2>/dev/null
+        ignore_error: true
+      - cmd: git config --global --remove-section hook.gitleaks 2>/dev/null
+        ignore_error: true
+      - echo "Global hook config for no-ai-credit and gitleaks removed"

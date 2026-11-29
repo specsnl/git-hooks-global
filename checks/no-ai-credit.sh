@@ -1,9 +1,6 @@
 #!/bin/sh
-# Rejects a commit message that credits an AI assistant (Claude / Anthropic),
-# then runs the repository's own commit-msg hook.
-
-# shellcheck source=_lib.sh
-. "$(dirname "$0")/_lib.sh"
+# commit-msg check: rejects a commit message that credits an AI assistant
+# (Claude / Anthropic). Git runs the repository's own commit-msg hook itself.
 
 msg_file=$1
 
@@ -35,5 +32,3 @@ if [ -n "$offending" ]; then
     } >&2
     exit 1
 fi
-
-run_local_hook commit-msg "$@"
