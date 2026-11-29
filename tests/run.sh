@@ -1,5 +1,5 @@
 #!/bin/sh
-# Exercises the check as config-based hooks in throwaway repositories. A
+# Exercises the checks as config-based hooks in throwaway repositories. A
 # throwaway global config (GIT_CONFIG_GLOBAL) sets the hooks up, so the real
 # global and system config are never read or touched.
 set -u
@@ -22,6 +22,11 @@ if ! git --version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && 
     exit 1
 fi
 
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "gitleaks is not installed; the gitleaks tests need it (brew install gitleaks)" >&2
+    exit 1
+fi
+
 GIT_CONFIG_GLOBAL="$tmp/gitconfig"
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
@@ -31,6 +36,8 @@ git config --global commit.gpgsign false
 git config --global init.defaultBranch main
 git config --global hook.no-ai-credit.event commit-msg
 git config --global hook.no-ai-credit.command "'$checks_dir/no-ai-credit.sh'"
+git config --global hook.gitleaks.event pre-commit
+git config --global hook.gitleaks.command "'$checks_dir/gitleaks.sh'"
 
 new_repo() {
     repo="$tmp/$1"
@@ -46,6 +53,20 @@ commit() {
     date +%s >>"$c_repo/file"
     git -C "$c_repo" add file
     git -C "$c_repo" commit -q -m "$c_message" "$@" >/dev/null 2>"$tmp/stderr"
+}
+
+# fake_token prints a random string shaped like a GitHub token. It is put
+# together at runtime, so this file holds no literal secret. tr reads a bounded
+# input: with SIGPIPE ignored (as on CI runners), BSD tr never stops reading an
+# endless /dev/urandom after head exits.
+fake_token() {
+    printf 'ghp%s%s' "_" "$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 36)"
+}
+
+# stage_secret REPO [SUFFIX] stages a file with a fake token in it.
+stage_secret() {
+    printf 'GITHUB_PAT=%s%s\n' "$(fake_token)" "${2:-}" >"$1/secret.env"
+    git -C "$1" add secret.env
 }
 
 # local_hook REPO DIR NAME writes a hook to DIR that records each run in $tmp/ran.
@@ -151,6 +172,76 @@ if commit "$tmp/bare" "Fix it"; then
     pass "succeeds without local hooks"
 else
     fail "succeeds without local hooks"
+fi
+
+## gitleaks
+
+new_repo leak
+r="$tmp/leak"
+stage_secret "$r"
+if commit "$r" "Add config"; then
+    fail "blocks a staged secret in the first commit"
+else
+    pass "blocks a staged secret in the first commit"
+fi
+
+git -C "$r" rm -q --cached secret.env
+if commit "$r" "Add a clean change"; then
+    pass "accepts a clean change"
+else
+    fail "accepts a clean change"
+fi
+
+stage_secret "$r"
+if commit "$r" "Add config"; then
+    fail "blocks a staged secret"
+else
+    pass "blocks a staged secret"
+fi
+
+if commit "$r" "Add config" --no-verify; then
+    pass "--no-verify bypasses the scan"
+else
+    fail "--no-verify bypasses the scan"
+fi
+
+stage_secret "$r" " # gitleaks:allow"
+if commit "$r" "Add an allowed example"; then
+    pass "accepts a line marked gitleaks:allow"
+else
+    fail "accepts a line marked gitleaks:allow"
+fi
+
+new_repo ignore
+r="$tmp/ignore"
+commit "$r" "Start"
+stage_secret "$r"
+(cd "$r" && gitleaks git --pre-commit --staged --no-banner --exit-code 0 \
+    --report-format json --report-path "$tmp/report.json" >/dev/null 2>&1)
+sed -n 's/.*"Fingerprint": *"\([^"]*\)".*/\1/p' "$tmp/report.json" >"$r/.gitleaksignore"
+if [ -s "$r/.gitleaksignore" ] && commit "$r" "Add a known false positive"; then
+    pass "accepts a finding listed in .gitleaksignore"
+else
+    fail "accepts a finding listed in .gitleaksignore"
+fi
+
+new_repo optout
+r="$tmp/optout"
+git -C "$r" config hook.gitleaks.enabled false
+stage_secret "$r"
+if commit "$r" "Add config"; then
+    pass "hook.gitleaks.enabled=false turns the scan off"
+else
+    fail "hook.gitleaks.enabled=false turns the scan off"
+fi
+
+new_repo missing
+r="$tmp/missing"
+stage_secret "$r"
+if GITLEAKS=/nonexistent commit "$r" "Add config" && grep -q "gitleaks: not found" "$tmp/stderr"; then
+    pass "warns and lets the commit through without gitleaks"
+else
+    fail "warns and lets the commit through without gitleaks"
 fi
 
 echo

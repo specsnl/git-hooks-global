@@ -24,7 +24,7 @@ jobs:
         run: >-
           docker run --rm --volume "$PWD:/mnt" --workdir /mnt
           koalaman/shellcheck:v0.11.0
-          checks/no-ai-credit.sh tests/run.sh
+          checks/no-ai-credit.sh checks/gitleaks.sh tests/run.sh
 
   tests:
     name: Tests (${{ matrix.os }})
@@ -33,13 +33,31 @@ jobs:
       fail-fast: false
       matrix:
         # The hooks run on developer machines, so BSD userland (macOS) matters as much as GNU.
-        os: [ubuntu-24.04, macos-15]
+        include:
+          - os: ubuntu-24.04
+            gitleaks_asset: linux_x64
+          - os: macos-15
+            gitleaks_asset: darwin_arm64
+    env:
+      # Latest version: https://github.com/gitleaks/gitleaks/releases
+      GITLEAKS_VERSION: 8.30.1
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Show the git version
-        run: git --version
+      - name: Install gitleaks
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_${{ matrix.gitleaks_asset }}.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " $archive\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | shasum -a 256 -c -
+          mkdir -p bin && tar -xzf "$archive" -C bin gitleaks
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Show versions
+        run: git --version && gitleaks version
 
       - name: Run the hook tests
         run: sh tests/run.sh

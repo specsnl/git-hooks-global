@@ -15,10 +15,10 @@ versions pinned in the Taskfiles, which are the versions CI runs.
 | `task test`      | The tests (`tests/run.sh`), in throwaway repositories                |
 | `task md:check`  | markdownlint over every Markdown file                                |
 | `task md:fix`    | Align Markdown tables, then apply autofixable rules                  |
-| `task install`   | Set `hook.no-ai-credit` in the global git config                     |
-| `task uninstall` | Remove it from the global git config                                 |
+| `task install`   | Set `hook.no-ai-credit` and `hook.gitleaks` in the global git config |
+| `task uninstall` | Remove both from the global git config                               |
 
-Run `task checkall` before pushing; it mirrors CI.
+Run `task checkall` before pushing; it mirrors CI. The tests need gitleaks installed.
 
 ## Conventions
 
@@ -29,5 +29,7 @@ Run `task checkall` before pushing; it mirrors CI.
   `task uninstall`, the README (including the chezmoi snippet), `SHELL_FILES` in `Taskfile.dist.yml` and the
   shellcheck step in `.github/workflows/ci.yml`.
 - **The tests never touch the real git config.** They set the hooks up in a throwaway `GIT_CONFIG_GLOBAL`.
+- **No literal secrets, not even in tests.** Build fake tokens at runtime, so gitleaks and GitHub push
+  protection don't flag the repository itself.
 - **Behaviour changes come with tests** in `tests/run.sh` and, when user-facing, a README update.
 - **Releases are tags (`vX.Y.Z`).** Consumers pin one, so a breaking change means a new major version.

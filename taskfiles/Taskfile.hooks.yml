@@ -8,20 +8,25 @@ vars:
 tasks:
 
   install:
-    desc: Set up the no-ai-credit check as a global config-based hook (git 2.54+)
+    desc: Set up the checks as global config-based hooks (git 2.54+)
     preconditions:
       - sh: git --version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && v[2] >= 54)) }'
         msg: "Config-based hooks need git 2.54 or later; check git --version."
     cmds:
-      - chmod +x "{{.CHECKS_DIR}}/no-ai-credit.sh"
+      - chmod +x "{{.CHECKS_DIR}}/no-ai-credit.sh" "{{.CHECKS_DIR}}/gitleaks.sh"
       - git config --global --replace-all hook.no-ai-credit.event commit-msg
       - git config --global hook.no-ai-credit.command "'{{.CHECKS_DIR}}/no-ai-credit.sh'"
-      - echo "Global hook set up from {{.CHECKS_DIR}}:"
-      - git config --global --get-regexp '^hook\.no-ai-credit\.'
+      - git config --global --replace-all hook.gitleaks.event pre-commit
+      - git config --global hook.gitleaks.command "'{{.CHECKS_DIR}}/gitleaks.sh'"
+      - echo "Global hooks set up from {{.CHECKS_DIR}}:"
+      - git config --global --get-regexp '^hook\.(no-ai-credit|gitleaks)\.'
+      - cmd: command -v gitleaks >/dev/null || echo "warning - gitleaks is not installed; the scan is skipped until it is (brew install gitleaks)"
 
   uninstall:
-    desc: Remove the global hook config for the no-ai-credit check
+    desc: Remove the global hook config for both checks
     cmds:
       - cmd: git config --global --remove-section hook.no-ai-credit 2>/dev/null
         ignore_error: true
-      - echo "Global hook config for no-ai-credit removed"
+      - cmd: git config --global --remove-section hook.gitleaks 2>/dev/null
+        ignore_error: true
+      - echo "Global hook config for no-ai-credit and gitleaks removed"
