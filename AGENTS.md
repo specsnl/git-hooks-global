@@ -1,31 +1,33 @@
 # git-hooks-global
 
-Git hooks installed for every repository on a machine through the global `core.hooksPath`. What the hooks do,
-and how they hand over to a repository's own hooks, is in the [README](README.md).
+Checks set up as global config-based git hooks (`hook.<name>.command` / `hook.<name>.event`, git 2.54+) for
+every repository on a machine. What the checks do and how to install them is in the [README](README.md).
 
 ## Commands
 
 **Every command runs through [Task](https://taskfile.dev).** shellcheck and markdownlint run in Docker with the
 versions pinned in the Taskfiles, which are the versions CI runs.
 
-| Command          | What it does                                                  |
-|------------------|---------------------------------------------------------------|
-| `task checkall`  | Every check CI runs: shellcheck, the hook tests, markdownlint |
-| `task lint`      | shellcheck over the hooks and tests                           |
-| `task test`      | The hook tests (`tests/run.sh`), in throwaway repositories    |
-| `task md:check`  | markdownlint over every Markdown file                         |
-| `task md:fix`    | Align Markdown tables, then apply autofixable rules           |
-| `task install`   | Point the global `core.hooksPath` at this checkout's `hooks/` |
-| `task uninstall` | Unset the global `core.hooksPath`, if it points here          |
+| Command          | What it does                                                         |
+|------------------|----------------------------------------------------------------------|
+| `task checkall`  | Every check CI runs: shellcheck, the tests, markdownlint             |
+| `task lint`      | shellcheck over the checks and tests                                 |
+| `task test`      | The tests (`tests/run.sh`), in throwaway repositories                |
+| `task md:check`  | markdownlint over every Markdown file                                |
+| `task md:fix`    | Align Markdown tables, then apply autofixable rules                  |
+| `task install`   | Set `hook.no-ai-credit` in the global git config                     |
+| `task uninstall` | Remove it from the global git config                                 |
 
 Run `task checkall` before pushing; it mirrors CI.
 
 ## Conventions
 
-- **The hooks are POSIX `sh`.** They run on macOS (BSD userland) and Linux (GNU), and CI tests both; avoid
+- **The checks are POSIX `sh`.** They run on macOS (BSD userland) and Linux (GNU), and CI tests both; avoid
   bashisms and GNU-only flags.
-- **The tests never touch the global git config.** They set `core.hooksPath` per throwaway repository.
-- **A new hook name links to `_passthrough`.** A hook that checks something sources `_lib.sh` and ends with
-  `run_local_hook`, so the repository's own hook still runs. Add it to `SHELL_FILES` in `Taskfile.dist.yml`
-  and to the shellcheck step in `.github/workflows/ci.yml`.
+- **A check is one script in `checks/`, set up as a config-based hook.** It only checks: git runs a
+  repository's own hook itself, so a check never calls it. A new check needs an entry in `task install` and
+  `task uninstall`, the README (including the chezmoi snippet), `SHELL_FILES` in `Taskfile.dist.yml` and the
+  shellcheck step in `.github/workflows/ci.yml`.
+- **The tests never touch the real git config.** They set the hooks up in a throwaway `GIT_CONFIG_GLOBAL`.
 - **Behaviour changes come with tests** in `tests/run.sh` and, when user-facing, a README update.
+- **Releases are tags (`vX.Y.Z`).** Consumers pin one, so a breaking change means a new major version.

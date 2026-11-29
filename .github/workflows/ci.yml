@@ -24,7 +24,7 @@ jobs:
         run: >-
           docker run --rm --volume "$PWD:/mnt" --workdir /mnt
           koalaman/shellcheck:v0.11.0
-          hooks/_lib.sh hooks/_passthrough hooks/commit-msg tests/run.sh
+          checks/no-ai-credit.sh tests/run.sh
 
   tests:
     name: Tests (${{ matrix.os }})
@@ -37,6 +37,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Show the git version
+        run: git --version
 
       - name: Run the hook tests
         run: sh tests/run.sh
